@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { GuidePrompt } from '../components/GuidePrompt';
 import { GuideReturn } from '../components/GuideReturn';
-import { GUIDE_PROMPT_KEY } from '../data/guidePrompt';
+import { answerGuidePrompt, GUIDE_PROMPT_KEY, guidePromptAnswered } from '../data/guidePrompt';
 import { ReplayDataSource } from '../data/ReplayDataSource';
 import { click, ev, flush, jsonl, render, unmountAll } from './helpers';
 
@@ -35,6 +35,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   window.history.replaceState(null, '', '/');
   localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 describe('the first-visit guide prompt', () => {
@@ -69,6 +70,19 @@ describe('the first-visit guide prompt', () => {
     await flush();
     await flush();
     expect(again.container.querySelector('.guide-prompt')).toBeNull();
+  });
+
+  it('survives a browser that refuses storage', () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(guidePromptAnswered()).toBe(false);
+    get.mockRestore();
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(() => answerGuidePrompt()).not.toThrow();
+    set.mockRestore();
   });
 
   it('draws the question as the cockpit’s one dialog', async () => {

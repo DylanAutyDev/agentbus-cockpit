@@ -6,6 +6,7 @@ import { PlanUsage, usageOf } from './PlanUsage';
 import { SignInDot, signInOf } from './SignInDot';
 import { Button, FoldButton } from './Controls';
 import { ConfirmDialog } from './Dialog';
+import { follow } from '../page';
 
 interface AgentsColumnProps {
   agents: SavedAgent[];
@@ -90,9 +91,9 @@ export const AgentsColumn: React.FC<AgentsColumnProps> = ({
           <div className="empty agents-empty">
             <p>No agents yet.</p>
             {onGuide && (
-              <Button kind="link" className="agents-guide" onClick={onGuide}>
+              <a className="link-btn agents-guide" href="/guide" onClick={follow(onGuide)}>
                 Open the setup guide
-              </Button>
+              </a>
             )}
           </div>
         )}

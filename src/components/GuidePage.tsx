@@ -257,8 +257,8 @@ function stepBody(step: GuideStep, facts: { sourceLabel?: string; version?: stri
       return (
         <>
           <p className="pg-note">
-            Pick a machine and a folder, then send the first message. The agent works in its own copy of the
-            folder; nothing in your folder changes until you apply the turn.
+            Pick a machine and a folder, then send the first message. Choose <b>Copy</b> to work in a copy: nothing
+            in your folder changes until you apply the turn. <b>Direct</b> changes the original folder immediately.
           </p>
           <p className="gd-note">A session starts with its first message.</p>
         </>

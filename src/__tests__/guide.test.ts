@@ -8,6 +8,7 @@ const facts = (over: Partial<GuideFacts> = {}): GuideFacts => ({
   signIn: true,
   sessions: 1,
   workedTogether: 1,
+  configured: false,
   ...over,
 });
 
@@ -47,6 +48,12 @@ describe('the setup guide steps', () => {
     expect(guideProgress(ready)).toEqual({ done: 4, total: 6 });
     // The optional steps are the next thing to try, in their own order.
     expect(nextGuideStep(ready)?.id).toBe('config');
+
+    // Both optional steps can close the count: the config import saved from
+    // Settings, and recorded turns of two agents.
+    const closed = guideSteps(facts({ agents: 1, signIn: true, sessions: 1, workedTogether: 1, configured: true }));
+    expect(guideProgress(closed)).toEqual({ done: 6, total: 6 });
+    expect(nextGuideStep(closed)).toBeUndefined();
   });
 
   it('marks a step done from what the cockpit saw, not from a click', () => {
@@ -72,13 +79,25 @@ describe('the guide facts', () => {
     expect(signInReady(subscriptions({ env_keys: { OPENROUTER_API_KEY: true } }))).toBe(true);
   });
 
-  it('counts the person’s sessions and the ones two agents took part in', () => {
+  it('counts the person’s sessions, and reads participation from the shown turns', () => {
     const f = guideFacts({
       connected: true,
       agents: [agent('a_1'), agent('a_2')],
       subscriptions: subscriptions({ api_keys: { xai: { set: true } } }),
       sessions: [session('s1', 'claude', 'claude'), session('s2', 'claude', 'codex'), session('s3')],
+      shownAgents: ['claude', 'codex', 'claude'],
+      configured: true,
     });
-    expect(f).toEqual({ connected: true, agents: 2, signIn: true, sessions: 3, workedTogether: 1 });
+    expect(f).toEqual({ connected: true, agents: 2, signIn: true, sessions: 3, workedTogether: 1, configured: true });
+  });
+
+  it('does not guess participation from the summary’s first and latest agent', () => {
+    // A Claude -> Codex -> Claude session: first_agent and agent are both
+    // Claude, so the summary alone cannot say a second agent took part.
+    const summaryOnly = guideFacts({ connected: true, sessions: [session('s1', 'claude', 'claude')] });
+    expect(summaryOnly.workedTogether).toBe(0);
+    // The turns do say it, and are what the guide reads.
+    const withTurns = guideFacts({ connected: true, sessions: [session('s1', 'claude', 'claude')], shownAgents: ['claude', 'codex', 'claude'] });
+    expect(withTurns.workedTogether).toBe(1);
   });
 });

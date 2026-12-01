@@ -314,9 +314,23 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
   // person somewhere else and the way back should stay on screen.
   const [guidePrompt, setGuidePrompt] = useState(() => !guidePromptAnswered());
   const [fromGuide, setFromGuide] = useState(false);
+  // Whether Settings has a saved config import (the policy's home_files).
+  // Read when the guide is shown, so the step reflects what Settings shows.
+  const [guideConfigured, setGuideConfigured] = useState(false);
   useEffect(() => {
     if (page === 'guide') setFromGuide(false);
   }, [page]);
+  useEffect(() => {
+    if (page !== 'guide' || !dataSource.getPolicy) return;
+    let active = true;
+    dataSource.getPolicy().then(
+      (p) => active && setGuideConfigured(Array.isArray(p.value.home_files) && p.value.home_files.length > 0),
+      () => active && setGuideConfigured(false)
+    );
+    return () => {
+      active = false;
+    };
+  }, [dataSource, page]);
   // The saved agents: the rows of the Agents column, the picker beside Send
   // and each turn's agent name. Read at the start, whenever the agents form
   // closes, after a remove (agentsKey), and on coming back to the cockpit.
@@ -356,9 +370,10 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
   // sessions set still backs selection, titles and the convo.
   // A session is set aside when archived: hidden from the default list and
   // shown under "Show archived".
+  const nonAskedSessions = useMemo(() => sessions.filter((s) => s.origin?.kind !== 'asked'), [sessions]);
   const personSessions = useMemo(
-    () => sessions.filter((s) => s.origin?.kind !== 'asked' && (showArchived || !s.archived)),
-    [sessions, showArchived]
+    () => nonAskedSessions.filter((s) => showArchived || !s.archived),
+    [nonAskedSessions, showArchived]
   );
   // How many of the person's sessions are set aside, so the list offers the
   // "Show archived" toggle only when there is something behind it.
@@ -782,8 +797,10 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
 
   // Read the session list. A source that streams hands its first list over
   // with the stream's snapshot, so this only runs for later refreshes there.
+  // The guide is the exception: its page turns the stream off, so starting
+  // there must read the list itself or the loading screen never ends.
   useEffect(() => {
-    if (dataSource.subscribe && listKey === 0) return;
+    if (dataSource.subscribe && listKey === 0 && page !== 'guide') return;
     let active = true;
     const gen = snapshotGen.current;
     const read: Promise<SessionList> = dataSource.getSessionList
@@ -796,7 +813,7 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
     return () => {
       active = false;
     };
-  }, [dataSource, listKey]);
+  }, [dataSource, listKey, page]);
 
   // After any list change, keep the agent and session if they still exist;
   // otherwise take the newest session, and the saved agent it started on
@@ -1690,7 +1707,14 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
     setGuidePrompt(false);
     if (start) goPage('guide');
   };
-  const guide = guideFacts({ connected: true, agents: savedAgents, subscriptions: subs, sessions: personSessions });
+  const guide = guideFacts({
+    connected: true,
+    agents: savedAgents,
+    subscriptions: subs,
+    sessions: nonAskedSessions,
+    shownAgents: turns.map((t) => t.agent),
+    configured: guideConfigured,
+  });
   const guideProgressNow = guideProgress(guideSteps(guide));
   const guideActions = {
     addAgent: canKeepAgents
@@ -1732,7 +1756,7 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
     page === 'cockpit' &&
     canKeepAgents &&
     savedAgents?.length === 0 &&
-    personSessions.length === 0 &&
+    nonAskedSessions.length === 0 &&
     agentsDialog === null &&
     newSession === null;
   const guideReturn = fromGuide ? (

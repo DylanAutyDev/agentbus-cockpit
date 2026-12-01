@@ -15,11 +15,17 @@ export interface GuideFacts {
   // A subscription is connected, or a key is set for an agent. This is the
   // one question Settings answers; the guide only needs yes or no.
   signIn: boolean;
-  // The person's own sessions, not the ones an agent asked for.
+  // The person's own sessions, archived included, not the ones an agent asked
+  // for.
   sessions: number;
-  // Sessions that two agents have taken part in: the first turn's agent and
-  // the latest turn's differ.
+  // The session on screen has recorded turns from more than one agent. The
+  // session list carries only first_agent and agent, so it cannot name a
+  // third agent in a Claude -> Codex -> Claude session; the guide reads the
+  // shown session's own turns instead of guessing from those two.
   workedTogether: number;
+  // Settings has a saved config import (the policy's home_files, the list the
+  // Config part shows).
+  configured: boolean;
 }
 
 export interface GuideStep {
@@ -63,7 +69,7 @@ export function guideSteps(f: GuideFacts): GuideStep[] {
       n: 4,
       title: 'Bring your setup',
       line: 'Your settings, skills and MCP servers, in every session.',
-      done: false,
+      done: f.configured,
       optional: true,
     },
     {
@@ -114,12 +120,19 @@ export function guideFacts(input: {
   agents?: SavedAgent[];
   subscriptions?: SubscriptionList | null;
   sessions: SessionSummary[];
+  // The agents of the shown session's turns, as the cockpit read them. The
+  // summary's first_agent/agent pair cannot show a body of work that returned
+  // to its first agent.
+  shownAgents?: (string | undefined)[];
+  configured?: boolean;
 }): GuideFacts {
+  const shown = new Set((input.shownAgents ?? []).filter((a): a is string => !!a));
   return {
     connected: input.connected,
     agents: input.agents?.length ?? 0,
     signIn: signInReady(input.subscriptions),
     sessions: input.sessions.length,
-    workedTogether: input.sessions.filter((s) => !!s.first_agent && !!s.agent && s.first_agent !== s.agent).length,
+    workedTogether: shown.size > 1 ? 1 : 0,
+    configured: input.configured === true,
   };
 }

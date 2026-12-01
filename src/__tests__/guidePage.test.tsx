@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
 import { App } from '../App';
+import { AgentsColumn } from '../components/AgentsColumn';
 import { GuidePage } from '../components/GuidePage';
 import { guideFacts, type GuideFacts } from '../data/guide';
 import { ReplayDataSource } from '../data/ReplayDataSource';
@@ -13,6 +15,7 @@ const facts = (over: Partial<GuideFacts> = {}): GuideFacts => ({
   signIn: false,
   sessions: 0,
   workedTogether: 0,
+  configured: false,
   ...over,
 });
 
@@ -29,6 +32,13 @@ const page = async (over: Partial<GuideFacts> = {}, actions = {}) =>
 
 const row = (c: HTMLElement, id: string) => c.querySelector(`.gd-row[data-step="${id}"]`) as HTMLButtonElement;
 const main = (c: HTMLElement) => c.querySelector('.pg-main') as HTMLElement;
+// A link click as a browser sends it: cancelable, so the cockpit's own
+// navigation (follow) stops the native one.
+const linkClick = async (el: Element) => {
+  await act(async () => {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+  });
+};
 const action = (c: HTMLElement, text: string) =>
   [...c.querySelectorAll('.gd-actions button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
 
@@ -125,9 +135,38 @@ describe('the setup guide', () => {
     expect(row(r.container, 'config').getAttribute('data-done')).toBe('no');
   });
 
+  it('marks the config step done when Settings has saved home files', async () => {
+    const r = await page({ agents: 1, signIn: true, sessions: 1, configured: true });
+    expect(r.container.querySelector('.gd-sumline')!.textContent).toBe('5 of 6 steps done');
+    expect(row(r.container, 'config').getAttribute('data-done')).toBe('yes');
+  });
+
   it('derives the same facts the cockpit reads', () => {
     const f = guideFacts({ connected: true, agents: [], subscriptions: null, sessions: [] });
-    expect(f).toEqual({ connected: true, agents: 0, signIn: false, sessions: 0, workedTogether: 0 });
+    expect(f).toEqual({ connected: true, agents: 0, signIn: false, sessions: 0, workedTogether: 0, configured: false });
+  });
+
+  it('loads the session list when starting at /guide on a streaming source', async () => {
+    const src = Object.assign(new ReplayDataSource(jsonl([])), {
+      subscribe: () => () => {},
+      getPolicy: async () => ({ value: { home_files: ['~/.aws/config'] }, etag: '"1"' }),
+    });
+    window.history.replaceState(null, '', '/guide');
+    const r = await render(<App dataSource={src} />);
+    await flush();
+    await flush();
+    await flush();
+    expect(r.container.querySelector('#page[aria-label="Setup"]')).not.toBeNull();
+    expect(row(r.container, 'config').getAttribute('data-done')).toBe('yes');
+  });
+
+  it('opens the guide from an empty Agents column as a real link', async () => {
+    const onGuide = vi.fn();
+    const r = await render(<AgentsColumn agents={[]} selectedAgentId={null} onSelectAgent={() => {}} onGuide={onGuide} />);
+    const a = r.container.querySelector('a.agents-guide') as HTMLAnchorElement;
+    expect(a.getAttribute('href')).toBe('/guide');
+    await linkClick(a);
+    expect(onGuide).toHaveBeenCalledTimes(1);
   });
 
   it('opens from the foot nav and goes back to the cockpit', async () => {
